@@ -1,0 +1,7 @@
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Prevent direct browser access to internal directories.
+    RewriteRule ^(app|database|modules|storage)(/|$) - [F,L,NC]
+</IfModule>
