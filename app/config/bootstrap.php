@@ -36,3 +36,10 @@ require_once dirname(__DIR__) . '/helpers/security.php';
 require_once dirname(__DIR__) . '/services/AuthService.php';
 
 require_once dirname(__DIR__) . '/services/PatientService.php';
+
+require_once dirname(__DIR__) . '/services/DoctorService.php';
+
+require_once dirname(__DIR__) . '/services/AppointmentService.php';
+
+require_once dirname(__DIR__) . '/services/AdminService.php';
+

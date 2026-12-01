@@ -230,10 +230,381 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'update_patient_profile') {
+
+        $user = current_user();
+
+        if (!$user || ($user['role'] ?? '') !== 'patient') {
+            http_response_code(403);
+            exit('Access denied.');
+        }
+
+        $fullName = is_string($_POST['full_name'] ?? null)
+            ? trim($_POST['full_name'])
+            : '';
+        $gender = is_string($_POST['gender'] ?? null)
+            ? trim($_POST['gender'])
+            : '';
+        $phone = is_string($_POST['phone'] ?? null)
+            ? trim($_POST['phone'])
+            : '';
+        $email = is_string($_POST['email'] ?? null)
+            ? strtolower(trim($_POST['email']))
+            : '';
+
+        $errors = [];
+        $allowedGenders = [
+            '',
+            'Male',
+            'Female',
+            'Other',
+            'Prefer not to say'
+        ];
+
+        if (strlen($fullName) < 2 || strlen($fullName) > 150) {
+            $errors[] = 'Enter a valid full name.';
+        }
+
+        if (!in_array($gender, $allowedGenders, true)) {
+            $errors[] = 'Select a valid gender option.';
+        }
+
+        if (
+            $phone !== '' &&
+            (
+                strlen($phone) > 25 ||
+                !preg_match('/^[0-9+\s().-]+$/', $phone)
+            )
+        ) {
+            $errors[] = 'Enter a valid phone number.';
+        }
+
+        if (
+            $email !== '' &&
+            (
+                !filter_var($email, FILTER_VALIDATE_EMAIL) ||
+                strlen($email) > 190
+            )
+        ) {
+            $errors[] = 'Enter a valid email address.';
+        }
+
+        if (!empty($errors)) {
+            set_flash('error', implode(' ', $errors));
+            header('Location: index.php?page=patient-profile');
+            exit;
+        }
+
+        try {
+
+            $pdo = getDatabaseConnection();
+
+            updatePatientProfile(
+                $pdo,
+                (int) $user['user_id'],
+                [
+                    'full_name' => $fullName,
+                    'gender' => $gender,
+                    'phone' => $phone,
+                    'email' => $email
+                ]
+            );
+
+            set_flash('success', 'Your profile was updated successfully.');
+
+        } catch (PDOException $exception) {
+
+            error_log('Patient profile update failed: ' . $exception->getMessage());
+
+            set_flash(
+                'error',
+                'Unable to update your profile. Check whether the email address is already registered.'
+            );
+
+        } catch (Throwable $exception) {
+
+            error_log('Patient profile update error: ' . $exception->getMessage());
+
+            set_flash('error', 'An unexpected error occurred.');
+        }
+
+        header('Location: index.php?page=patient-profile');
+        exit;
+    }
+
+    // =================================================
+    // PATIENT APPOINTMENT BOOKING
+    // =================================================
+
+    if ($action === 'book_appointment') {
+
+        $user = current_user();
+
+        if (!$user || ($user['role'] ?? '') !== 'patient') {
+            http_response_code(403);
+            exit('Access denied.');
+        }
+
+        $doctorId = filter_var(
+            $_POST['doctor_id'] ?? null,
+            FILTER_VALIDATE_INT
+        );
+
+        $appointmentDate = is_string($_POST['appointment_date'] ?? null)
+            ? trim($_POST['appointment_date'])
+            : '';
+
+        $appointmentTime = is_string($_POST['appointment_time'] ?? null)
+            ? trim($_POST['appointment_time'])
+            : '';
+
+        $notes = is_string($_POST['notes'] ?? null)
+            ? trim($_POST['notes'])
+            : '';
+
+        try {
+
+            if (!$doctorId || $doctorId < 1) {
+                throw new InvalidArgumentException(
+                    'Please select a valid doctor.'
+                );
+            }
+
+            $pdo = getDatabaseConnection();
+
+            createPatientAppointment(
+                $pdo,
+                (int) $user['user_id'],
+                (int) $doctorId,
+                $appointmentDate,
+                $appointmentTime,
+                $notes
+            );
+
+            set_flash(
+                'success',
+                'Your appointment has been booked successfully. It is awaiting confirmation.'
+            );
+
+        } catch (InvalidArgumentException $exception) {
+
+            set_flash('error', $exception->getMessage());
+
+        } catch (PDOException $exception) {
+
+            error_log(
+                'Appointment booking database error: '
+                . $exception->getMessage()
+            );
+
+            if ($exception->getCode() === '23000') {
+
+                set_flash(
+                    'error',
+                    'This appointment time has already been booked. Please select another time.'
+                );
+
+            } else {
+
+                set_flash(
+                    'error',
+                    'Unable to book your appointment. Please try again.'
+                );
+            }
+
+        } catch (Throwable $exception) {
+
+            error_log(
+                'Appointment booking error: '
+                . $exception->getMessage()
+            );
+
+            set_flash(
+                'error',
+                'An unexpected error occurred while booking your appointment.'
+            );
+        }
+
+        header('Location: index.php?page=book-appointment');
+        exit;
+    }
+
+    // =================================================
+    // PATIENT APPOINTMENT CANCELLATION
+    // =================================================
+
+    if ($action === 'cancel_appointment') {
+
+        $user = current_user();
+
+        if (!$user || ($user['role'] ?? '') !== 'patient') {
+            http_response_code(403);
+            exit('Access denied.');
+        }
+
+        $appointmentId = filter_var(
+            $_POST['appointment_id'] ?? null,
+            FILTER_VALIDATE_INT
+        );
+
+        try {
+
+            if (!$appointmentId || $appointmentId < 1) {
+                throw new InvalidArgumentException(
+                    'Please select a valid appointment.'
+                );
+            }
+
+            cancelPatientAppointment(
+                getDatabaseConnection(),
+                (int) $user['user_id'],
+                (int) $appointmentId
+            );
+
+            set_flash(
+                'success',
+                'Your appointment has been cancelled successfully.'
+            );
+
+        } catch (InvalidArgumentException $exception) {
+
+            set_flash('error', $exception->getMessage());
+
+        } catch (Throwable $exception) {
+
+            error_log(
+                'Appointment cancellation error: '
+                . $exception->getMessage()
+            );
+
+            set_flash(
+                'error',
+                'Unable to cancel your appointment. Please try again.'
+            );
+        }
+
+        header('Location: index.php?page=dashboard');
+        exit;
+    }
+
+    // =================================================
+    // RECEPTIONIST OPERATIONS
+    // =================================================
+
+    $receptionActions = [
+        'confirm_appointment',
+        'check_in_patient',
+        'update_queue_status'
+    ];
+
+    if (in_array($action, $receptionActions, true)) {
+
+        $user = current_user();
+
+        if (!$user || ($user['role'] ?? '') !== 'receptionist') {
+            http_response_code(403);
+            exit('Access denied.');
+        }
+
+        try {
+
+            $pdo = getDatabaseConnection();
+
+            if ($action === 'confirm_appointment') {
+
+                $appointmentId = filter_var(
+                    $_POST['appointment_id'] ?? null,
+                    FILTER_VALIDATE_INT
+                );
+
+                if (!$appointmentId || $appointmentId < 1) {
+                    throw new InvalidArgumentException(
+                        'Invalid appointment.'
+                    );
+                }
+
+                confirmPatientAppointment($pdo, (int) $appointmentId);
+
+                set_flash(
+                    'success',
+                    'Appointment confirmed successfully.'
+                );
+
+            } elseif ($action === 'check_in_patient') {
+
+                $appointmentId = filter_var(
+                    $_POST['appointment_id'] ?? null,
+                    FILTER_VALIDATE_INT
+                );
+
+                if (!$appointmentId || $appointmentId < 1) {
+                    throw new InvalidArgumentException(
+                        'Invalid appointment.'
+                    );
+                }
+
+                $queueNumber = checkInPatientAppointment(
+                    $pdo,
+                    (int) $appointmentId
+                );
+
+                set_flash(
+                    'success',
+                    'Patient checked in successfully. Queue number: '
+                    . $queueNumber
+                );
+
+            } elseif ($action === 'update_queue_status') {
+
+                $queueId = filter_var(
+                    $_POST['queue_id'] ?? null,
+                    FILTER_VALIDATE_INT
+                );
+
+                $newStatus = $_POST['new_status'] ?? '';
+
+                if (!$queueId || $queueId < 1) {
+                    throw new InvalidArgumentException(
+                        'Invalid queue record.'
+                    );
+                }
+
+                updateQueueStatus(
+                    $pdo,
+                    (int) $queueId,
+                    (string) $newStatus
+                );
+
+                set_flash(
+                    'success',
+                    'Patient queue status updated successfully.'
+                );
+            }
+
+        } catch (InvalidArgumentException $exception) {
+
+            set_flash('error', $exception->getMessage());
+
+        } catch (Throwable $exception) {
+
+            error_log(
+                'Receptionist operation failed: '
+                . $exception->getMessage()
+            );
+
+            set_flash(
+                'error',
+                'Unable to complete the receptionist operation.'
+            );
+        }
+
+        header('Location: index.php?page=dashboard');
+        exit;
+    }
+
     http_response_code(400);
     exit('Invalid application request.');
 }
-
 
 // =====================================================
 // PAGE ACCESS CONTROL
@@ -243,7 +614,10 @@ $allowedPages = [
     'login',
     'register',
     'dashboard',
-    'patient-profile'
+    'patient-profile',
+    'doctors',
+    'doctor-schedules',
+    'book-appointment'
 ];
 
 if (!in_array($page, $allowedPages, true)) {
@@ -254,6 +628,12 @@ if (!in_array($page, $allowedPages, true)) {
 $user = current_user();
 
 if ($page === 'dashboard' && !$user) {
+
+    header('Location: index.php?page=login');
+    exit;
+}
+
+if ($page === 'book-appointment' && !$user) {
 
     header('Location: index.php?page=login');
     exit;
@@ -291,6 +671,9 @@ $errorMessage = get_flash('error');
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
         rel="stylesheet">
 
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
     <link
         href="assets/css/style.css"
         rel="stylesheet">
@@ -299,16 +682,107 @@ $errorMessage = get_flash('error');
 
 <body>
 
-<header class="main-header">
+<header class="main-header bg-white border-bottom shadow-sm">
 
-    <div class="container">
+    <nav class="container d-flex flex-wrap align-items-center justify-content-between gap-3 py-3">
 
-        <a href="index.php" class="brand">
+        <!-- Application Brand -->
+        <a href="index.php?page=dashboard"
+           class="brand text-decoration-none fw-bold text-primary fs-4">
+
             <span class="brand-symbol">+</span>
             Smart Hospital
+
         </a>
 
-    </div>
+        <!-- Navigation Links -->
+        <div class="d-flex flex-wrap align-items-center gap-2">
+
+            <?php if ($user): ?>
+
+                <?php if ($user['role'] === 'patient'): ?>
+
+                    <a href="index.php?page=dashboard"
+                       class="btn btn-outline-primary btn-sm">
+                        Dashboard
+                    </a>
+
+                    <a href="index.php?page=doctors"
+                       class="btn btn-outline-primary btn-sm">
+                        Doctors
+                    </a>
+
+                    <a href="index.php?page=book-appointment"
+                       class="btn btn-primary btn-sm">
+                        Book Appointment
+                    </a>
+
+                    <a href="index.php?page=patient-profile"
+                       class="btn btn-outline-primary btn-sm">
+                        My Profile
+                    </a>
+
+                <?php elseif ($user['role'] === 'receptionist'): ?>
+
+                    <a href="index.php?page=dashboard"
+                       class="btn btn-outline-primary btn-sm">
+                        Reception Dashboard
+                    </a>
+
+                <?php elseif ($user['role'] === 'doctor'): ?>
+
+                    <a href="index.php?page=dashboard"
+                       class="btn btn-outline-primary btn-sm">
+                        Doctor Dashboard
+                    </a>
+
+                <?php elseif ($user['role'] === 'administrator'): ?>
+
+                    <a href="index.php?page=dashboard"
+                       class="btn btn-outline-primary btn-sm">
+                        Admin Dashboard
+                    </a>
+
+                <?php endif; ?>
+
+                <!-- Logout -->
+                <form method="POST"
+                      action="index.php"
+                      class="m-0">
+
+                    <input type="hidden"
+                           name="action"
+                           value="logout">
+
+                    <input type="hidden"
+                           name="csrf_token"
+                           value="<?= e(csrf_token()) ?>">
+
+                    <button type="submit"
+                            class="btn btn-danger btn-sm">
+                        <i class="bi bi-box-arrow-right"></i>
+                        Logout
+                    </button>
+
+                </form>
+
+            <?php else: ?>
+
+                <a href="index.php?page=login"
+                   class="btn btn-outline-primary btn-sm">
+                    Login
+                </a>
+
+                <a href="index.php?page=register"
+                   class="btn btn-primary btn-sm">
+                    Register
+                </a>
+
+            <?php endif; ?>
+
+        </div>
+
+    </nav>
 
 </header>
 
@@ -349,6 +823,27 @@ $errorMessage = get_flash('error');
             . '/modules/patient/dashboard.php';
         ?>
 
+    <?php elseif (($user['role'] ?? '') === 'receptionist'): ?>
+
+        <?php
+        require dirname(__DIR__)
+            . '/modules/reception/dashboard.php';
+        ?>
+
+    <?php elseif (($user['role'] ?? '') === 'doctor'): ?>
+
+        <?php
+        require dirname(__DIR__)
+            . '/modules/doctor/dashboard.php';
+        ?>
+
+    <?php elseif (($user['role'] ?? '') === 'administrator'): ?>
+
+        <?php
+        require dirname(__DIR__)
+            . '/modules/admin/dashboard.php';
+        ?>
+
     <?php else: ?>
 
         <div class="dashboard-card">
@@ -366,23 +861,6 @@ $errorMessage = get_flash('error');
                 <?= e(ucfirst($user['role'])) ?>
             </p>
 
-            <form method="POST" action="index.php">
-
-                <input type="hidden"
-                       name="action"
-                       value="logout">
-
-                <input type="hidden"
-                       name="csrf_token"
-                       value="<?= e(csrf_token()) ?>">
-
-                <button type="submit"
-                        class="btn btn-outline-danger">
-                    Sign Out
-                </button>
-
-            </form>
-
         </div>
 
     <?php endif; ?>
@@ -394,6 +872,57 @@ $errorMessage = get_flash('error');
             <?php
             require dirname(__DIR__)
                 . '/modules/patient/profile.php';
+            ?>
+
+        <?php else: ?>
+
+            <div class="alert alert-danger">
+                Access denied. This page is available to patients only.
+            </div>
+
+        <?php endif; ?>
+
+    <?php elseif ($page === 'doctors'): ?>
+
+        <?php if (($user['role'] ?? '') === 'patient'): ?>
+
+            <?php
+            require dirname(__DIR__)
+                . '/modules/patient/doctors.php';
+            ?>
+
+        <?php else: ?>
+
+            <div class="alert alert-danger">
+                Access denied. This page is for patients only.
+            </div>
+
+        <?php endif; ?>
+
+    <?php elseif ($page === 'doctor-schedules'): ?>
+
+        <?php if (($user['role'] ?? '') === 'patient'): ?>
+
+            <?php
+            require dirname(__DIR__)
+                . '/modules/patient/doctor-schedules.php';
+            ?>
+
+        <?php else: ?>
+
+            <div class="alert alert-danger">
+                Access denied. This page is for patients only.
+            </div>
+
+        <?php endif; ?>
+
+    <?php elseif ($page === 'book-appointment'): ?>
+
+        <?php if (($user['role'] ?? '') === 'patient'): ?>
+
+            <?php
+            require dirname(__DIR__)
+                . '/modules/patient/book-appointment.php';
             ?>
 
         <?php else: ?>

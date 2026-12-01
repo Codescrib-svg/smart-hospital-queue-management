@@ -180,6 +180,40 @@ function getUpcomingAppointments(
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
+/**
+ * Retrieve a patient's queue records.
+ */
+function getPatientQueue(
+    PDO $pdo,
+    int $userId
+): array {
+
+    $sql = "
+        SELECT
+            q.queue_id,
+            q.queue_number,
+            q.queue_date,
+            q.queue_status,
+            d.full_name AS doctor_name
+        FROM queue q
+        INNER JOIN appointments a
+            ON q.appointment_id = a.appointment_id
+        INNER JOIN patients p
+            ON a.patient_id = p.patient_id
+        INNER JOIN doctors d
+            ON a.doctor_id = d.doctor_id
+        WHERE p.user_id = :user_id
+        ORDER BY
+            q.queue_date DESC,
+            q.queue_id DESC
+    ";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([':user_id' => $userId]);
+
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
 
 /**
  * Search the patient directory.

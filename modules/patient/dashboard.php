@@ -150,6 +150,7 @@ $latestQueue = $queueRecords[0] ?? null;
                             <th>Date</th>
                             <th>Time</th>
                             <th>Status</th>
+                            <th>Action</th>
                         </tr>
                     </thead>
 
@@ -182,6 +183,54 @@ $latestQueue = $queueRecords[0] ?? null;
                                 <span class="status-badge">
                                     <?= e(ucfirst($appointment['status'])) ?>
                                 </span>
+                            </td>
+
+                            <td>
+                                <?php if (
+                                    in_array(
+                                        $appointment['status'],
+                                        ['pending', 'confirmed'],
+                                        true
+                                    )
+                                    && strtotime(
+                                        $appointment['appointment_date'] . ' ' .
+                                        $appointment['appointment_time']
+                                    ) > time()
+                                ): ?>
+
+                                    <form
+                                        method="POST"
+                                        action="index.php?page=dashboard"
+                                        onsubmit="return confirm('Are you sure you want to cancel this appointment?');">
+
+                                        <input
+                                            type="hidden"
+                                            name="action"
+                                            value="cancel_appointment">
+
+                                        <input
+                                            type="hidden"
+                                            name="csrf_token"
+                                            value="<?= e(csrf_token()) ?>">
+
+                                        <input
+                                            type="hidden"
+                                            name="appointment_id"
+                                            value="<?= e($appointment['appointment_id']) ?>">
+
+                                        <button
+                                            type="submit"
+                                            class="btn btn-sm btn-outline-danger">
+                                            Cancel
+                                        </button>
+
+                                    </form>
+
+                                <?php else: ?>
+
+                                    <span class="text-muted">—</span>
+
+                                <?php endif; ?>
                             </td>
 
                         </tr>
