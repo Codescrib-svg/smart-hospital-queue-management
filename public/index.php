@@ -602,6 +602,373 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    // =================================================
+    // ADMINISTRATOR USER MANAGEMENT
+    // =================================================
+
+    if ($action === 'update_staff_account') {
+
+        $user = current_user();
+
+        if (!$user || ($user['role'] ?? '') !== 'administrator') {
+            http_response_code(403);
+            exit('Access denied.');
+        }
+
+        try {
+
+            $targetUserId = filter_var(
+                $_POST['user_id'] ?? null,
+                FILTER_VALIDATE_INT
+            );
+
+            if (!$targetUserId || $targetUserId < 1) {
+                throw new InvalidArgumentException(
+                    'Invalid staff account.'
+                );
+            }
+
+            $pdo = getDatabaseConnection();
+
+            updateStaffAccount(
+                $pdo,
+                (int) $targetUserId,
+                [
+                    'username' => $_POST['username'] ?? '',
+                    'email' => $_POST['email'] ?? '',
+                    'full_name' => $_POST['full_name'] ?? '',
+                    'specialization' => $_POST['specialization'] ?? '',
+                    'phone' => $_POST['phone'] ?? ''
+                ]
+            );
+
+            set_flash(
+                'success',
+                'Staff account updated successfully.'
+            );
+
+        } catch (InvalidArgumentException $exception) {
+
+            set_flash('error', $exception->getMessage());
+
+        } catch (PDOException $exception) {
+
+            error_log(
+                'Staff account update database error: '
+                . $exception->getMessage()
+            );
+
+            if ($exception->getCode() === '23000') {
+                set_flash(
+                    'error',
+                    'That username or email address is already in use.'
+                );
+            } else {
+                set_flash(
+                    'error',
+                    'Unable to update the staff account.'
+                );
+            }
+
+        } catch (Throwable $exception) {
+
+            error_log(
+                'Staff account update error: '
+                . $exception->getMessage()
+            );
+
+            set_flash(
+                'error',
+                'Unable to update the staff account.'
+            );
+        }
+
+        header('Location: index.php?page=admin-users');
+        exit;
+    }
+
+    if ($action === 'create_staff_account') {
+
+        $user = current_user();
+
+        if (!$user || ($user['role'] ?? '') !== 'administrator') {
+            http_response_code(403);
+            exit('Access denied.');
+        }
+
+        try {
+
+            $pdo = getDatabaseConnection();
+
+            $newUserId = createStaffAccount($pdo, [
+                'username' => $_POST['username'] ?? '',
+                'email' => $_POST['email'] ?? '',
+                'password' => $_POST['password'] ?? '',
+                'role' => $_POST['role'] ?? '',
+                'full_name' => $_POST['full_name'] ?? '',
+                'phone' => $_POST['phone'] ?? '',
+                'specialization' => $_POST['specialization'] ?? ''
+            ]);
+
+            set_flash(
+                'success',
+                'Staff account created successfully. User ID: '
+                . $newUserId
+            );
+
+        } catch (InvalidArgumentException $exception) {
+
+            set_flash('error', $exception->getMessage());
+
+        } catch (PDOException $exception) {
+
+            error_log(
+                'Staff account database error: '
+                . $exception->getMessage()
+            );
+
+            if ($exception->getCode() === '23000') {
+                set_flash(
+                    'error',
+                    'That username or email address is already in use.'
+                );
+            } else {
+                set_flash(
+                    'error',
+                    'Unable to create the staff account.'
+                );
+            }
+
+        } catch (Throwable $exception) {
+
+            error_log(
+                'Staff account creation error: '
+                . $exception->getMessage()
+            );
+
+            set_flash(
+                'error',
+                'Unable to create the staff account.'
+            );
+        }
+
+        header('Location: index.php?page=admin-users');
+        exit;
+    }
+
+    // =================================================
+    // ADMINISTRATOR DOCTOR SCHEDULE MANAGEMENT
+    // =================================================
+
+    $scheduleActions = [
+        'create_doctor_schedule',
+        'update_doctor_schedule',
+        'delete_doctor_schedule',
+        'update_doctor_availability'
+    ];
+
+    if (in_array($action, $scheduleActions, true)) {
+
+        $user = current_user();
+
+        if (!$user || ($user['role'] ?? '') !== 'administrator') {
+            http_response_code(403);
+            exit('Access denied.');
+        }
+
+        try {
+
+            $pdo = getDatabaseConnection();
+
+            if ($action === 'create_doctor_schedule') {
+
+                $scheduleId = createDoctorSchedule($pdo, [
+                    'doctor_id' => $_POST['doctor_id'] ?? '',
+                    'available_date' => $_POST['available_date'] ?? '',
+                    'start_time' => $_POST['start_time'] ?? '',
+                    'end_time' => $_POST['end_time'] ?? '',
+                    'status' => $_POST['status'] ?? 'available'
+                ]);
+
+                set_flash(
+                    'success',
+                    'Doctor schedule created successfully. Schedule ID: '
+                    . $scheduleId
+                );
+
+            } elseif ($action === 'update_doctor_schedule') {
+
+                $scheduleId = filter_var(
+                    $_POST['schedule_id'] ?? null,
+                    FILTER_VALIDATE_INT
+                );
+
+                if (!$scheduleId || $scheduleId < 1) {
+                    throw new InvalidArgumentException(
+                        'Invalid schedule selected.'
+                    );
+                }
+
+                updateDoctorSchedule(
+                    $pdo,
+                    (int) $scheduleId,
+                    [
+                        'doctor_id' => $_POST['doctor_id'] ?? '',
+                        'available_date' => $_POST['available_date'] ?? '',
+                        'start_time' => $_POST['start_time'] ?? '',
+                        'end_time' => $_POST['end_time'] ?? '',
+                        'status' => $_POST['status'] ?? 'available'
+                    ]
+                );
+
+                set_flash(
+                    'success',
+                    'Doctor schedule updated successfully.'
+                );
+
+            } elseif ($action === 'delete_doctor_schedule') {
+
+                $scheduleId = filter_var(
+                    $_POST['schedule_id'] ?? null,
+                    FILTER_VALIDATE_INT
+                );
+
+                if (!$scheduleId || $scheduleId < 1) {
+                    throw new InvalidArgumentException(
+                        'Invalid schedule selected.'
+                    );
+                }
+
+                deleteDoctorSchedule($pdo, (int) $scheduleId);
+
+                set_flash(
+                    'success',
+                    'Doctor schedule deleted successfully.'
+                );
+
+            } elseif ($action === 'update_doctor_availability') {
+
+                $doctorId = filter_var(
+                    $_POST['doctor_id'] ?? null,
+                    FILTER_VALIDATE_INT
+                );
+
+                $newAvailability = $_POST['is_available'] ?? null;
+
+                if (!$doctorId || $doctorId < 1) {
+                    throw new InvalidArgumentException(
+                        'Invalid doctor selected.'
+                    );
+                }
+
+                if (!in_array($newAvailability, ['0', '1'], true)) {
+                    throw new InvalidArgumentException(
+                        'Invalid doctor availability status.'
+                    );
+                }
+
+                updateDoctorAvailability(
+                    $pdo,
+                    (int) $doctorId,
+                    (int) $newAvailability
+                );
+
+                set_flash(
+                    'success',
+                    $newAvailability === '1'
+                        ? 'Doctor marked as available.'
+                        : 'Doctor marked as unavailable.'
+                );
+            }
+
+        } catch (InvalidArgumentException $exception) {
+
+            set_flash('error', $exception->getMessage());
+
+        } catch (Throwable $exception) {
+
+            error_log(
+                'Doctor schedule management error: '
+                . $exception->getMessage()
+            );
+
+            set_flash(
+                'error',
+                'Unable to complete the doctor schedule operation.'
+            );
+        }
+
+        header('Location: index.php?page=admin-doctor-schedules');
+        exit;
+    }
+
+    if ($action === 'update_user_status') {
+
+        $user = current_user();
+
+        if (!$user || ($user['role'] ?? '') !== 'administrator') {
+            http_response_code(403);
+            exit('Access denied.');
+        }
+
+        try {
+
+            $targetUserId = filter_var(
+                $_POST['user_id'] ?? null,
+                FILTER_VALIDATE_INT
+            );
+
+            $newStatus = $_POST['is_active'] ?? null;
+
+            if (!$targetUserId || $targetUserId < 1) {
+                throw new InvalidArgumentException(
+                    'Invalid user account.'
+                );
+            }
+
+            if (!in_array($newStatus, ['0', '1'], true)) {
+                throw new InvalidArgumentException(
+                    'Invalid account status.'
+                );
+            }
+
+            $pdo = getDatabaseConnection();
+
+            updateUserAccountStatus(
+                $pdo,
+                (int) $targetUserId,
+                (int) $newStatus,
+                (int) $user['user_id']
+            );
+
+            set_flash(
+                'success',
+                $newStatus === '1'
+                    ? 'User account activated successfully.'
+                    : 'User account deactivated successfully.'
+            );
+
+        } catch (InvalidArgumentException $exception) {
+
+            set_flash('error', $exception->getMessage());
+
+        } catch (Throwable $exception) {
+
+            error_log(
+                'Administrator user-management error: '
+                . $exception->getMessage()
+            );
+
+            set_flash(
+                'error',
+                'Unable to update the user account.'
+            );
+        }
+
+        header('Location: index.php?page=admin-users');
+        exit;
+    }
+
     http_response_code(400);
     exit('Invalid application request.');
 }
@@ -617,7 +984,10 @@ $allowedPages = [
     'patient-profile',
     'doctors',
     'doctor-schedules',
-    'book-appointment'
+    'book-appointment',
+    'admin-users',
+    'admin-doctor-schedules',
+    'doctor-appointment'
 ];
 
 if (!in_array($page, $allowedPages, true)) {
@@ -647,7 +1017,6 @@ if (
     header('Location: index.php?page=dashboard');
     exit;
 }
-
 
 // Retrieve notifications.
 $successMessage = get_flash('success');
@@ -743,6 +1112,16 @@ $errorMessage = get_flash('error');
                         Admin Dashboard
                     </a>
 
+                    <a href="index.php?page=admin-users"
+                        class="btn btn-outline-primary btn-sm">
+                        User Management
+                    </a>
+
+                    <a href="index.php?page=admin-doctor-schedules"
+                        class="btn btn-outline-primary btn-sm">
+                        Doctor Schedules
+                    </a>
+
                 <?php endif; ?>
 
                 <!-- Logout -->
@@ -813,7 +1192,7 @@ $errorMessage = get_flash('error');
 
         <?php require dirname(__DIR__) . '/modules/auth/register.php'; ?>
 
-    
+
 <?php elseif ($page === 'dashboard'): ?>
 
     <?php if (($user['role'] ?? '') === 'patient'): ?>
@@ -929,6 +1308,57 @@ $errorMessage = get_flash('error');
 
             <div class="alert alert-danger">
                 Access denied. This page is available to patients only.
+            </div>
+
+        <?php endif; ?>
+
+    <?php elseif ($page === 'admin-users'): ?>
+
+        <?php if (($user['role'] ?? '') === 'administrator'): ?>
+
+            <?php
+            require dirname(__DIR__)
+                . '/modules/admin/users.php';
+            ?>
+
+        <?php else: ?>
+
+            <div class="alert alert-danger">
+                Access denied. This page is available to administrators only.
+            </div>
+
+        <?php endif; ?>
+
+    <?php elseif ($page === 'admin-doctor-schedules'): ?>
+
+        <?php if (($user['role'] ?? '') === 'administrator'): ?>
+
+            <?php
+            require dirname(__DIR__)
+                . '/modules/admin/doctor-availability.php';
+            ?>
+
+        <?php else: ?>
+
+            <div class="alert alert-danger">
+                Access denied. This page is available to administrators only.
+            </div>
+
+        <?php endif; ?>
+
+    <?php elseif ($page === 'doctor-appointment'): ?>
+
+        <?php if (($user['role'] ?? '') === 'doctor'): ?>
+
+            <?php
+            require dirname(__DIR__)
+                . '/modules/doctor/appointment-details.php';
+            ?>
+
+        <?php else: ?>
+
+            <div class="alert alert-danger">
+                Access denied. This page is available to doctors only.
             </div>
 
         <?php endif; ?>

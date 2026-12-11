@@ -305,8 +305,31 @@ function cancelPatientAppointment(
 // RECEPTIONIST: VIEW APPOINTMENTS
 // =====================================================
 
+/**
+ * Expire pending appointments whose scheduled dates have passed.
+ *
+ * Confirmed appointments are not affected.
+ */
+function expirePastPendingAppointments(PDO $pdo): int
+{
+    $stmt = $pdo->prepare("
+        UPDATE appointments
+        SET status = 'expired',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'pending'
+          AND appointment_date < CURDATE()
+    ");
+
+    $stmt->execute();
+
+    return $stmt->rowCount();
+}
+
 function getReceptionAppointments(PDO $pdo): array
 {
+    // Automatically expire overdue pending appointments.
+    expirePastPendingAppointments($pdo);
+
     $sql = "
         SELECT
             a.appointment_id,
@@ -653,6 +676,12 @@ function updateQueueStatus(
             $appointmentStmt->execute([
                 ':appointment_id' => $queue['appointment_id']
             ]);
+
+            if ($appointmentStmt->rowCount() !== 1) {
+                throw new RuntimeException(
+                    'The appointment could not be marked as completed.'
+                );
+            }
         }
 
         $pdo->commit();

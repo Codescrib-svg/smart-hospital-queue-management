@@ -15,6 +15,23 @@ $appointments = $dashboardData['appointments'];
 $pending = $dashboardData['pending'];
 $completed = $dashboardData['completed'];
 
+$upcomingAppointments = [];
+$appointmentHistory = [];
+
+if ($doctor) {
+    $doctorId = (int) $doctor['doctor_id'];
+
+    $upcomingAppointments = getDoctorUpcomingAppointments(
+        $pdo,
+        $doctorId
+    );
+
+    $appointmentHistory = getDoctorAppointmentHistory(
+        $pdo,
+        $doctorId
+    );
+}
+
 if (!$doctor) {
     echo '<div class="alert alert-danger">Doctor profile not found. Contact the administrator.</div>';
     return;
@@ -49,7 +66,7 @@ function doctorDashboardStatusBadge(?string $status): string
     <div class="mb-4">
         <h2>Doctor Dashboard</h2>
         <p class="text-muted mb-1">
-            Welcome, Dr. <?= htmlspecialchars($doctor['full_name']) ?>
+            Welcome, <?= htmlspecialchars($doctor['full_name']) ?>
         </p>
         <p class="text-muted">
             <?= htmlspecialchars($doctor['specialization']) ?>
@@ -114,6 +131,7 @@ function doctorDashboardStatusBadge(?string $status): string
                                 <th>Appointment Status</th>
                                 <th>Queue Number</th>
                                 <th>Queue Status</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
 
@@ -151,6 +169,13 @@ function doctorDashboardStatusBadge(?string $status): string
                                             $appointment['queue_status']
                                         ) ?>
                                     </td>
+
+                                    <td>
+                                        <a href="index.php?page=doctor-appointment&appointment_id=<?= (int) $appointment['appointment_id'] ?>"
+                                           class="btn btn-outline-primary btn-sm">
+                                            View Details
+                                        </a>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -186,6 +211,7 @@ function doctorDashboardStatusBadge(?string $status): string
                                 <th>Appointment Time</th>
                                 <th>Queue Number</th>
                                 <th>Queue Status</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
 
@@ -209,6 +235,12 @@ function doctorDashboardStatusBadge(?string $status): string
                                         <?= doctorDashboardStatusBadge(
                                             $appointment['queue_status']
                                         ) ?>
+                                    </td>
+                                    <td>
+                                        <a href="index.php?page=doctor-appointment&appointment_id=<?= (int) $appointment['appointment_id'] ?>"
+                                           class="btn btn-outline-primary btn-sm">
+                                            View Details
+                                        </a>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -245,6 +277,7 @@ function doctorDashboardStatusBadge(?string $status): string
                                 <th>Appointment Time</th>
                                 <th>Queue Number</th>
                                 <th>Status</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
 
@@ -267,6 +300,12 @@ function doctorDashboardStatusBadge(?string $status): string
                                     <td>
                                         <?= doctorDashboardStatusBadge('completed') ?>
                                     </td>
+                                    <td>
+                                        <a href="index.php?page=doctor-appointment&appointment_id=<?= (int) $appointment['appointment_id'] ?>"
+                                           class="btn btn-outline-primary btn-sm">
+                                            View Details
+                                        </a>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -275,6 +314,138 @@ function doctorDashboardStatusBadge(?string $status): string
 
             <?php endif; ?>
 
+        </div>
+    </div>
+
+    <!-- Upcoming Appointments -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">Upcoming Appointments</h5>
+        </div>
+
+        <div class="card-body">
+            <?php if (empty($upcomingAppointments)): ?>
+                <p class="text-muted mb-0">
+                    No upcoming appointments scheduled.
+                </p>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Time</th>
+                                <th>Patient</th>
+                                <th>Phone</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($upcomingAppointments as $appointment): ?>
+                                <tr>
+                                    <td>
+                                        <?= htmlspecialchars(
+                                            date('d M Y', strtotime($appointment['appointment_date']))
+                                        ) ?>
+                                    </td>
+                                    <td>
+                                        <?= htmlspecialchars(
+                                            date('h:i A', strtotime($appointment['appointment_time']))
+                                        ) ?>
+                                    </td>
+                                    <td>
+                                        <?= htmlspecialchars($appointment['patient_name']) ?>
+                                    </td>
+                                    <td>
+                                        <?= htmlspecialchars($appointment['patient_phone'] ?? 'N/A') ?>
+                                    </td>
+                                    <td>
+                                        <?= doctorDashboardStatusBadge(
+                                            $appointment['appointment_status']
+                                        ) ?>
+                                    </td>
+                                    <td>
+                                        <a href="index.php?page=doctor-appointment&appointment_id=<?= (int) $appointment['appointment_id'] ?>"
+                                           class="btn btn-outline-primary btn-sm">
+                                            View Details
+                                        </a>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <!-- Appointment History -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">Recent Appointment History</h5>
+        </div>
+
+        <div class="card-body">
+            <?php if (empty($appointmentHistory)): ?>
+                <p class="text-muted mb-0">
+                    No appointment history available.
+                </p>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Time</th>
+                                <th>Patient</th>
+                                <th>Phone</th>
+                                <th>Appointment Status</th>
+                                <th>Queue Number</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($appointmentHistory as $appointment): ?>
+                                <tr>
+                                    <td>
+                                        <?= htmlspecialchars(
+                                            date('d M Y', strtotime($appointment['appointment_date']))
+                                        ) ?>
+                                    </td>
+                                    <td>
+                                        <?= htmlspecialchars(
+                                            date('h:i A', strtotime($appointment['appointment_time']))
+                                        ) ?>
+                                    </td>
+                                    <td>
+                                        <?= htmlspecialchars($appointment['patient_name']) ?>
+                                    </td>
+                                    <td>
+                                        <?= htmlspecialchars($appointment['patient_phone'] ?? 'N/A') ?>
+                                    </td>
+                                    <td>
+                                        <?= doctorDashboardStatusBadge(
+                                            $appointment['appointment_status']
+                                        ) ?>
+                                    </td>
+                                    <td>
+                                        <?= htmlspecialchars(
+                                            (string) ($appointment['queue_number'] ?? 'N/A')
+                                        ) ?>
+                                    </td>
+                                    <td>
+                                        <a href="index.php?page=doctor-appointment&appointment_id=<?= (int) $appointment['appointment_id'] ?>"
+                                           class="btn btn-outline-primary btn-sm">
+                                            View Details
+                                        </a>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 

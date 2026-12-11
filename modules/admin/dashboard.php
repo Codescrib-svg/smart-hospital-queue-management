@@ -9,10 +9,32 @@ if (!isset($user) || ($user['role'] ?? '') !== 'administrator') {
 
 // Retrieve dashboard information.
 $pdo = getDatabaseConnection();
+
 $dashboardData = getAdminDashboardData($pdo);
 
 $statistics = $dashboardData['statistics'];
 $recentAppointments = $dashboardData['recent_appointments'];
+
+// Validate the selected reporting date.
+$reportDate = $_GET['report_date'] ?? date('Y-m-d');
+
+$dateObject = DateTime::createFromFormat(
+    '!Y-m-d',
+    $reportDate
+);
+
+if (
+    !$dateObject ||
+    $dateObject->format('Y-m-d') !== $reportDate
+) {
+    $reportDate = date('Y-m-d');
+}
+
+// Retrieve daily queue analytics.
+$dailyAnalytics = getDailyQueueAnalytics(
+    $pdo,
+    $reportDate
+);
 
 // Format appointment and queue status labels.
 function adminDashboardStatusBadge(?string $status): string
@@ -25,6 +47,7 @@ function adminDashboardStatusBadge(?string $status): string
         'cancelled' => 'bg-danger',
         'completed' => 'bg-success',
         'no_show' => 'bg-secondary',
+        'expired' => 'bg-dark',
         'waiting' => 'bg-warning text-dark',
         'called' => 'bg-info text-dark',
         'in_consultation' => 'bg-primary',
@@ -133,6 +156,187 @@ function adminDashboardStatusBadge(?string $status): string
             </div>
         </div>
 
+    </div>
+
+    <!-- Daily Reporting and Analytics -->
+    <div class="card shadow-sm border-0 mb-4">
+
+        <div class="card-header bg-white py-3">
+            <h5 class="mb-1">Daily Reporting and Analytics</h5>
+
+            <small class="text-muted">
+                Patient flow and consultation performance
+            </small>
+        </div>
+
+        <div class="card-body">
+
+            <!-- Report date selector -->
+            <form method="GET" action="index.php"
+                  class="row g-3 align-items-end mb-4">
+
+                <input type="hidden"
+                       name="page"
+                       value="dashboard">
+
+                <div class="col-md-4">
+                    <label for="report_date"
+                           class="form-label">
+                        Report Date
+                    </label>
+
+                    <input type="date"
+                           id="report_date"
+                           name="report_date"
+                           class="form-control"
+                           value="<?= htmlspecialchars($reportDate) ?>"
+                           max="<?= date('Y-m-d') ?>">
+                </div>
+
+                <div class="col-md-3">
+                    <button type="submit"
+                            class="btn btn-primary">
+                        Generate Report
+                    </button>
+
+                    <a href="export-daily-report.php?report_date=<?= urlencode($reportDate) ?>"
+                       class="btn btn-success">
+                        <i class="bi bi-download"></i>
+                        Export CSV
+                    </a>
+
+                    <a href="export-daily-report-pdf.php?report_date=<?= urlencode($reportDate) ?>"
+                       class="btn btn-danger">
+                        <i class="bi bi-file-earmark-pdf"></i>
+                        Export PDF
+                    </a>
+
+                    <a href="index.php?page=dashboard"
+                       class="btn btn-outline-secondary">
+                        Today
+                    </a>
+                </div>
+
+            </form>
+
+            <h6 class="mb-3">
+                Report for
+                <?= htmlspecialchars(
+                    date('d M Y', strtotime($reportDate))
+                ) ?>
+            </h6>
+
+            <div class="row g-3">
+
+                <!-- Total patients -->
+                <div class="col-md-4 col-lg">
+                    <div class="card bg-light border-0 h-100">
+                        <div class="card-body">
+                            <h6 class="text-muted">
+                                Daily Patients
+                            </h6>
+
+                            <h2>
+                                <?= (int) $dailyAnalytics['daily_patient_total'] ?>
+                            </h2>
+
+                            <i class="bi bi-people text-primary fs-4"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Completed -->
+                <div class="col-md-4 col-lg">
+                    <div class="card bg-light border-0 h-100">
+                        <div class="card-body">
+                            <h6 class="text-muted">
+                                Completed Consultations
+                            </h6>
+
+                            <h2>
+                                <?= (int) $dailyAnalytics['completed_consultations'] ?>
+                            </h2>
+
+                            <i class="bi bi-check-circle text-success fs-4"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Waiting -->
+                <div class="col-md-4 col-lg">
+                    <div class="card bg-light border-0 h-100">
+                        <div class="card-body">
+                            <h6 class="text-muted">
+                                Waiting Patients
+                            </h6>
+
+                            <h2>
+                                <?= (int) $dailyAnalytics['waiting_patients'] ?>
+                            </h2>
+
+                            <i class="bi bi-clock-history text-warning fs-4"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Skipped -->
+                <div class="col-md-4 col-lg">
+                    <div class="card bg-light border-0 h-100">
+                        <div class="card-body">
+                            <h6 class="text-muted">
+                                Skipped Patients
+                            </h6>
+
+                            <h2>
+                                <?= (int) $dailyAnalytics['skipped_patients'] ?>
+                            </h2>
+
+                            <i class="bi bi-person-x text-danger fs-4"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Average waiting time -->
+                <div class="col-md-4 col-lg">
+                    <div class="card bg-light border-0 h-100">
+                        <div class="card-body">
+                            <h6 class="text-muted">
+                                Average Waiting Time
+                            </h6>
+
+                            <h2>
+                                <?php if (
+                                    $dailyAnalytics['average_waiting_minutes'] !== null
+                                ): ?>
+
+                                    <?= number_format(
+                                        (float) $dailyAnalytics['average_waiting_minutes'],
+                                        1
+                                    ) ?>
+
+                                    <small class="fs-6">min</small>
+
+                                <?php else: ?>
+
+                                    N/A
+
+                                <?php endif; ?>
+                            </h2>
+
+                            <i class="bi bi-hourglass-split text-info fs-4"></i>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <p class="text-muted small mt-3 mb-0">
+                Average waiting time is calculated using patients
+                who have been called. It measures the time between
+                check-in and the first call.
+            </p>
+
+        </div>
     </div>
 
     <!-- Recent appointments -->
